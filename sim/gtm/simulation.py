@@ -7,9 +7,6 @@
 The actuator limits are part of the dynamics (servo rate and travel, throttle saturation), so
 step() and predict() integrate the same equations; step() also stores the state.
 
-Batched simulation: reset() with x0 of shape (N, 10) simulates N aircraft at once; the fields of
-params may then be arrays of shape (N,), and a trim must be given (solve_trim needs scalar params).
-
 Model mismatch: build the plant with perturbed params and the nominal trim.
 """
 

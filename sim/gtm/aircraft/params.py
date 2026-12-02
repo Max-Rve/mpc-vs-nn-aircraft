@@ -2,7 +2,7 @@
 
 Source: NASA Langley GTM_DesignSim, https://github.com/nasa/GTM_DesignSim, commit
 9717143270144aca1f5d38d7c24c0fce678d1589 (2019-08-22), NASA Open Source Agreement 1.3.
-The files used are copied in G0_Simulateur/Références/GTM_sources/ (with the licence):
+Files used (licence in sim/gtm/data/LicenseAgreement.pdf):
     AC_baseparams_T2.m            mass, inertia, geometry, fuel tanks, engine positions
     init_design.m                 simulation defaults (ram drag, initial condition, wind shear)
     gtm_design.slx                engine model (mask of GTM_T2/Engines/Left_Engine Jetcat P70),
@@ -19,8 +19,6 @@ IPSA PMI project on 2026-10-11: Python port of the longitudinal model (NASA Open
 The aircraft is the 5.5 % dynamically scaled twin-jet transport flown by NASA (AirSTAR).
 Body axes: x forward, z down. Positions are in the NASA Aircraft Reference System (origin ahead
 of the nose, x forward, z down), only their differences are used.
-
-The fields may be arrays of shape (N,) to simulate N aircraft at once (model mismatch).
 """
 
 from dataclasses import dataclass, field

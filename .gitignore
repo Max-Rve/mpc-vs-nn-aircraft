@@ -14,3 +14,4 @@ report/rl_monitor.monitor.csv
 report/*.log
 models/*.zip
 figures/
+.pytest_cache/

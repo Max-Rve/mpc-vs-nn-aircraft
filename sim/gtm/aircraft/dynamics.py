@@ -25,8 +25,6 @@ the NASA model on the commands (5 ms uplink on all commands, 10 ms more on the s
 after the servos: GTM_T2/TransportDelay and Actuators/TimeDelay in gtm_design.slx); they would
 make the state non-Markovian and are shorter than the 50 ms control step. The NASA model
 integrates latitude and longitude on a spherical earth; a flat earth is used here.
-
-All functions accept batched arrays (last axis = components) and params fields of shape (N,).
 """
 
 from dataclasses import dataclass
@@ -44,9 +42,6 @@ from sim.gtm.environment.wind import wind_shear_factor
 from sim.gtm.units import DEG, FT, G, KNOT
 
 STATE_NAMES = ("x", "h", "u", "w", "q", "theta", "delta_e", "eta1", "eta2", "fuel_used")
-STATE_UNITS = ("m", "m", "m/s", "m/s", "rad/s", "rad", "rad", "%.s", "%.s^2", "kg")
-CONTROL_NAMES = ("delta_e_cmd", "throttle_cmd")
-CONTROL_UNITS = ("rad", "%")
 
 
 def air_data(state, wind):

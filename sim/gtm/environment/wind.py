@@ -2,7 +2,7 @@
 
 A wind history is an array of shape (n_steps, 4) = [w_x, w_d, u_g, w_g]: steady wind along x and
 downwards [m/s], gusts in body axes [m/s]. Histories add up, for example
-steady_wind(...) + dryden_turbulence(...).
+one_minus_cosine_gust(...) + dryden_turbulence(...).
 
 As in NASA's model, the steady wind is its value 1000 ft above the runway; it is reduced closer
 to the ground by wind_shear_factor. NASA's turbulence settings (init_turbulence.m: gains for a
@@ -16,8 +16,6 @@ from scipy.linalg import expm, solve_discrete_lyapunov
 from scipy.signal import lfilter, ss2tf, tf2ss
 
 from sim.gtm.units import FT, KNOT
-
-WIND_NAMES = ("w_x", "w_d", "u_g", "w_g")
 
 # NASA settings, init_design.m: wind shear on (:41), runway altitude 12 ft (:58)
 WIND_SHEAR = True
@@ -33,13 +31,6 @@ def wind_shear_factor(h):
     z = np.clip((np.asarray(h, dtype=float) - RUNWAY_ALT) / FT, 1.0, 1000.0)
     factor = np.log(z / 0.15) / np.log(20.0 / 0.15) / 1.8
     return factor if WIND_SHEAR else np.ones_like(factor)
-
-
-def steady_wind(n_steps, along_x, down=0.0):
-    """Constant wind [m/s] along x (tailwind > 0 when flying towards +x) and downwards."""
-    wind = np.zeros((n_steps, 4))
-    wind[:, 0], wind[:, 1] = along_x, down
-    return wind
 
 
 def one_minus_cosine_gust(n_steps, dt, start, duration, amplitude):
