@@ -24,11 +24,9 @@ import scipy.sparse as sp
 from controllers.common import R_U, S_DU, ModelBasedController, state_weight, steady_state_target
 from controllers.lqr import lqr_gain
 from models.prediction import N_U, N_X
-from sim.config import ALPHA_MAX, ALPHA_MIN, DU_MAX, U_MAX, U_MIN
+from sim.config import ALPHA_MAX, ALPHA_MIN, DU_MAX, U_MAX, U_MIN, V_MAX, V_MIN
 from sim.gtm import DEG
 
-# Vitesse vraie à 800 ft pour 60 et 130 kt équivalents (ETAPES.md)
-V_MIN, V_MAX = 31.0, 68.0
 X_SCALE = np.array([5.0, 2.0, 1.0, 0.1, 0.05, 0.05, 30.0, 30.0])   # h, u, w, q, theta, de, eta1, eta2
 U_SCALE = np.array([0.05, 20.0])                                   # profondeur (rad), gaz (%)
 SLACK_SCALE = np.array([1.0 * DEG, 1.0])                           # incidence, vitesse
@@ -39,12 +37,11 @@ INF = np.inf
 class MPC(ModelBasedController):
     name = "mpc"
 
-    def __init__(self, horizon=40, rate_weight=S_DU, constraints=True, dt=None,
-                 eps=1e-4, max_iter=4000):
+    def __init__(self, horizon=40, rate_weight=S_DU, constraints=True, eps=1e-4, max_iter=4000):
         self.N = int(horizon)
         self.S = np.zeros((N_U, N_U)) if rate_weight is None else np.asarray(rate_weight, dtype=float)
         self.constraints = constraints
-        super().__init__(dt)
+        super().__init__()
         self.Q = state_weight(self.model)
         _, self.P = lqr_gain(self.model, self.Q, R_U)
         self.solver_settings = dict(eps_abs=eps, eps_rel=eps, max_iter=max_iter, warm_starting=True,

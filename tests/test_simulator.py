@@ -1,13 +1,13 @@
-"""Vérifications du simulateur, des scénarios et du modèle de prédiction."""
+"""Vérifications du simulateur et du modèle de prédiction."""
 
 import numpy as np
 
 from controllers.trim_hold import TrimHold
-from eval.run import run
 from models.prediction import prediction_model
-from scenarios import SCENARIOS, make_episode, nominal_trim, seeds
-from sim.config import DT, SUBSTEPS
+from sim.config import DT, SUBSTEPS, nominal_trim
 from sim.gtm import GTM, NonlinearPlant, derivatives, linearize, rigid_body_modes
+from sim.run import run
+from sim.scenarios import SCENARIOS, make_scenario
 
 
 def test_trim_is_equilibrium():
@@ -48,13 +48,7 @@ def test_linear_model_matches_nonlinear_for_small_inputs():
     assert err[0] < 0.05 and err[3] < 1e-3          # h à 5 cm près, q à 1e-3 rad/s près
 
 
-def test_scenarios_are_reproducible_and_seeds_disjoint():
+def test_open_loop_runs_on_all_scenarios():
     for name in SCENARIOS:
-        a, b = make_episode(name, 7), make_episode(name, 7)
-        assert np.array_equal(a.wind, b.wind) and np.array_equal(a.x0, b.x0)
-    assert not set(seeds("train", 100)) & set(seeds("test", 100))
-
-
-def test_open_loop_run():
-    log = run(TrimHold(), make_episode("gust", seeds("test", 1)[0]))
-    assert not log.diverged and len(log.u) == log.x.shape[0] - 1
+        log = run(TrimHold(), make_scenario(name, duration=10.0))
+        assert len(log["u"]) == len(log["x"])

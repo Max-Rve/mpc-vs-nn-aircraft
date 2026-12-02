@@ -1,5 +1,4 @@
-"""Briques partagées par les correcteurs : poids, observateur de perturbation, cible stationnaire,
-caractéristiques d'entrée des réseaux de neurones.
+"""Briques partagées par le LQR et le MPC : poids, cible stationnaire, observateur de perturbation.
 
 Suivi sans erreur statique (offset-free) : à chaque pas, l'observateur de Kalman augmenté estime la
 perturbation équivalente d (vent, erreur de masse...), puis on calcule l'état et la commande
@@ -9,7 +8,6 @@ x_bar - x_s et u_bar - u_s.
 
 import numpy as np
 
-from controllers.base import Controller
 from models.estimator import DisturbanceObserver
 from models.prediction import N_D, N_U, N_X, prediction_model
 
@@ -42,26 +40,16 @@ def steady_state_target(model, d, r):
     return z[:N_X], z[N_X:]
 
 
-# Entrées des réseaux de neurones (imitation et RL) : écarts normalisés par des échelles fixes
-FEATURE_NAMES = ("e_h", "e_V", "u", "w", "q", "theta", "delta_e", "eta1", "eta2",
-                 "u_prev_de", "u_prev_thr", "d_u", "d_w")
-FEATURE_SCALE = np.array([5.0, 1.0, 2.0, 1.0, 0.1, 0.05, 0.05, 30.0, 30.0, 0.05, 20.0, 2.0, 2.0])
+class ModelBasedController:
+    """Base du LQR et du MPC : réduction de l'état, observateur de d, mémorisation de la commande appliquée.
 
-
-def features(model, x_bar, r, u_prev_bar, d):
-    e_h = x_bar[0] - r[0]
-    e_V = model.C_V @ x_bar + model.D_V @ d - r[1]
-    f = np.concatenate([[e_h, e_V], x_bar[1:], u_prev_bar, d])
-    return f / FEATURE_SCALE
-
-
-class ModelBasedController(Controller):
-    """Base des correcteurs : réduction de l'état, observateur de d, mémorisation de la commande appliquée."""
+    Interface commune : u = step(x, x_ref), avec x et x_ref des états GTM complets (10,).
+    """
 
     name = "model_based"
 
-    def __init__(self, dt=None):
-        self.model = prediction_model() if dt is None else prediction_model(dt)
+    def __init__(self):
+        self.model = prediction_model()
         self.observer = DisturbanceObserver(self.model)
         self.reset()
 
@@ -71,27 +59,17 @@ class ModelBasedController(Controller):
         self.d = np.zeros(N_D)
 
     def notify_applied(self, u):
-        """Commande réellement appliquée au pas courant (après saturation, ou celle d'un autre pilote)."""
+        """Commande réellement appliquée au pas courant (après saturation)."""
         self.u_applied_bar = np.asarray(u, dtype=float) - self.model.u_trim
 
-    def _observe(self, x, x_ref):
-        """Met à jour l'observateur ; renvoie x_bar, la consigne r = [h, V] et d estimé."""
+    def step(self, x, x_ref):
         x_bar = self.model.reduce(x)
         if self.observer.initialized:
             self.observer.predict(self.u_applied_bar)
         self.d = self.observer.update(x_bar)
-        return x_bar, self.model.output_deviation(x_ref), self.d
+        r = self.model.output_deviation(x_ref)
 
-    def features(self, x, x_ref):
-        """Observe et renvoie le vecteur d'entrée normalisé des réseaux de neurones."""
-        x_bar, r, d = self._observe(x, x_ref)
-        return features(self.model, x_bar, r, self.u_applied_bar, d)
-
-    def step(self, x, x_ref):
-        x_bar, r, d = self._observe(x, x_ref)
-        # entrées qu'un réseau verrait dans cet état (utilisées pour générer les données d'imitation)
-        self.last_features = features(self.model, x_bar, r, self.u_applied_bar, d)
-        u = self.model.u_trim + self.control(x_bar, r, d)
+        u = self.model.u_trim + self.control(x_bar, r, self.d)
         self.u_applied_bar = u - self.model.u_trim       # remplacé par notify_applied si appelé
         return u
 

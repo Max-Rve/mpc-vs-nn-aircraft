@@ -21,8 +21,8 @@ def lqr_gain(model, Q=None, R=R_U):
 class LQR(ModelBasedController):
     name = "lqr"
 
-    def __init__(self, dt=None):
-        super().__init__(dt)
+    def __init__(self):
+        super().__init__()
         self.K, self.P = lqr_gain(self.model)
 
     def control(self, x_bar, r, d):

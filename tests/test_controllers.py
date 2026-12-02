@@ -1,16 +1,15 @@
-"""Vérifications des correcteurs à base de modèle (LQR, MPC)."""
+"""Vérifications du LQR et du MPC."""
 
 import numpy as np
 
 from controllers.common import steady_state_target
 from controllers.lqr import LQR
 from controllers.mpc import MPC
-from eval.metrics import compute_metrics
-from eval.run import run
 from models.prediction import prediction_model
-from scenarios import make_episode, seeds
-from sim.config import DU_MAX, U_MAX, U_MIN
-from sim.gtm import LinearPlant
+from sim.config import DU_MAX, U_MAX, U_MIN, nominal_trim
+from sim.gtm import GTM, LinearPlant
+from sim.run import run
+from sim.scenarios import make_scenario
 
 
 def test_steady_state_target_is_equilibrium():
@@ -23,15 +22,16 @@ def test_steady_state_target_is_equilibrium():
 
 def test_unconstrained_mpc_equals_lqr():
     """Sans contraintes ni pénalité de variation, le MPC (coût terminal de Riccati) = LQR."""
-    ep = make_episode("calm", 5)
+    trim = nominal_trim()
+    x0 = make_scenario("calm").x0
     us = []
     for c in (MPC(rate_weight=None, constraints=False), LQR()):
-        plant = LinearPlant(ep.params, ep.trim)
-        x = plant.reset(ep.x0)
+        plant = LinearPlant(GTM, trim)
+        x = plant.reset(x0)
         c.reset()
         u_hist = []
         for _ in range(100):
-            u = c.step(x, ep.trim.state)
+            u = c.step(x, trim.state)
             u_hist.append(u)
             x = plant.step(u)
         us.append(np.array(u_hist))
@@ -39,15 +39,13 @@ def test_unconstrained_mpc_equals_lqr():
 
 
 def test_mpc_rejects_gust_without_offset():
-    log = run(MPC(), make_episode("gust", seeds("test", 1)[0]))
-    m = compute_metrics(log)
-    assert not m["diverged"]
-    assert m["final_abs_dh"] < 0.1 and abs(log.V[-1] - log.V[0]) < 0.2
-    assert np.all(log.u >= U_MIN - 1e-9) and np.all(log.u <= U_MAX + 1e-9)
-    assert np.all(np.abs(np.diff(log.u, axis=0)) <= DU_MAX + 1e-6)
-    assert m["comp_p99_ms"] < 50.0
+    log = run(MPC(), make_scenario("gust"))
+    assert not log["diverged"]
+    assert abs(log["x"][-1, 1] - log["x_ref"][1]) < 0.1 and abs(log["V"][-1] - log["V"][0]) < 0.2
+    assert np.all(log["u"] >= U_MIN - 1e-9) and np.all(log["u"] <= U_MAX + 1e-9)
+    assert np.all(np.abs(np.diff(log["u"], axis=0)) <= DU_MAX + 1e-6)
 
 
-def test_lqr_stable_on_all_test_scenarios():
-    for name in ("gust", "turbulence", "mass_mismatch", "sensor_noise"):
-        assert not run(LQR(), make_episode(name, seeds("test", 1)[0])).diverged
+def test_lqr_stable_on_perturbations():
+    for name in ("gust", "turbulence", "mass_mismatch"):
+        assert not run(LQR(), make_scenario(name))["diverged"]

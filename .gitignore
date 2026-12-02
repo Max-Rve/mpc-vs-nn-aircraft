@@ -13,3 +13,4 @@ data/*.csv
 report/rl_monitor.monitor.csv
 report/*.log
 models/*.zip
+figures/

@@ -17,7 +17,7 @@ from functools import lru_cache
 
 import numpy as np
 
-from sim.config import DT
+from sim.config import DT, nominal_trim
 from sim.gtm import GTM, air_data, linearize
 
 REDUCED = list(range(1, 9))            # indices dans l'état complet (10,)
@@ -47,12 +47,6 @@ class PredictionModel:
         """État complet (10,) -> écart réduit (8,)."""
         return np.asarray(x, dtype=float)[..., REDUCED] - self.x_trim[REDUCED]
 
-    def expand(self, x_bar, x_full=None):
-        """Écart réduit -> état complet (x et carburant pris dans x_full, sinon au trim)."""
-        x = (self.x_trim if x_full is None else np.asarray(x_full, dtype=float)).copy()
-        x[REDUCED] = self.x_trim[REDUCED] + x_bar
-        return x
-
     def output_deviation(self, x_ref):
         """Consigne [h, V] en écart au trim, à partir d'un état de référence complet."""
         V_ref, _ = air_data(x_ref, np.zeros(4))
@@ -63,9 +57,8 @@ def _jac(fun, x0, h):
     return np.column_stack([(fun(x0 + h * e) - fun(x0 - h * e)) / (2 * h) for e in np.eye(len(x0))])
 
 
-@lru_cache(maxsize=4)
-def _build(trim_key, dt):
-    from scenarios import nominal_trim
+@lru_cache(maxsize=1)
+def prediction_model(dt=DT) -> PredictionModel:
     trim = nominal_trim()
     lm = linearize(GTM, trim, dt)
     # Les 9 états de lm sont x, h, ..., eta2 : on retire x (colonne nulle, vérifiée)
@@ -86,7 +79,3 @@ def _build(trim_key, dt):
     V0, a0 = air_data(x0, np.zeros(4))
     return PredictionModel(Ad, Bd, Ed, cd, lm.A[1:, 1:], lm.B[1:], Jx[0], Jd[0], Jx[1], Jd[1],
                            x0.copy(), trim.controls.copy(), float(V0), float(a0), dt)
-
-
-def prediction_model(dt=DT) -> PredictionModel:
-    return _build("nominal", float(dt))

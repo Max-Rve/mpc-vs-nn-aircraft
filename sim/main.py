@@ -1,42 +1,67 @@
-"""Main pour faire tourner le simulateur complet : un ou plusieurs correcteurs sur un scénario.
+"""Lance des correcteurs sur un scénario et trace les réponses.
 
-    python -m sim.main --controller mpc lqr open_loop --scenario gust --seed 1000000
-Figure : report/figures/<scénario>_<graine>.png ; indicateurs affichés dans le terminal.
+    python -m sim.main                          # MPC, LQR et boucle ouverte sur la rafale
+    python -m sim.main --scenario strong_gust
+Figure : figures/<scénario>.png
 """
 
 import argparse
 from pathlib import Path
 
-from controllers.registry import CONTROLLERS, make_controller
-from eval.metrics import compute_metrics
-from eval.plots import plot_logs
-from eval.run import run
-from scenarios import SCENARIOS, make_episode, seeds
+import matplotlib.pyplot as plt
+import numpy as np
+
+from controllers.lqr import LQR
+from controllers.mpc import MPC
+from controllers.trim_hold import TrimHold
+from sim.config import ALPHA_MAX, ALPHA_MIN
+from sim.gtm import DEG, air_data
+from sim.run import run
+from sim.scenarios import SCENARIOS, make_scenario
+
+CONTROLLERS = {"open_loop": TrimHold, "lqr": LQR, "mpc": MPC}
+
+
+def plot(logs, title):
+    fig, ax = plt.subplots(5, 1, figsize=(9, 11), sharex=True)
+    for log in logs:
+        label = log["name"] + (" (diverge)" if log["diverged"] else "")
+        V_ref, _ = air_data(log["x_ref"], np.zeros(4))
+        ax[0].plot(log["t"], log["x"][:, 1] - log["x_ref"][1], label=label)
+        ax[1].plot(log["t"], log["V"] - V_ref)
+        ax[2].plot(log["t"], log["alpha"] / DEG)
+        ax[3].plot(log["t"], log["u"][:, 0] / DEG)
+        ax[4].plot(log["t"], log["u"][:, 1])
+    ax[2].axhline(ALPHA_MAX / DEG, color="r", ls=":")
+    ax[2].axhline(ALPHA_MIN / DEG, color="r", ls=":")
+    for a, name in zip(ax, ["Δh (m)", "ΔV air (m/s)", "α (deg)", "profondeur (deg)", "gaz (%)"]):
+        a.set_ylabel(name)
+        a.grid(True, alpha=0.3)
+    ax[0].legend()
+    ax[0].set_title(title)
+    ax[-1].set_xlabel("t (s)")
+    fig.tight_layout()
+    return fig
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--controller", nargs="+", default=["mpc"], choices=CONTROLLERS)
+    ap.add_argument("--controller", nargs="+", default=list(CONTROLLERS), choices=CONTROLLERS)
     ap.add_argument("--scenario", default="gust", choices=SCENARIOS)
-    ap.add_argument("--seed", type=int, default=seeds("test", 1)[0])
-    ap.add_argument("--out", default="report/figures")
     args = ap.parse_args()
 
-    episode = make_episode(args.scenario, args.seed)
-    print(f"Scénario {args.scenario}, graine {args.seed} : {episode.info}")
+    scenario = make_scenario(args.scenario)
     logs = []
     for name in args.controller:
-        log = run(make_controller(name), episode)
+        log = run(CONTROLLERS[name](), scenario)
         logs.append(log)
-        m = compute_metrics(log)
-        print(f"  {name:10s} diverge={m['diverged']!s:5s} |dh|max={m['max_abs_dh']:6.2f} m  "
-              f"RMSE h={m['rmse_h']:5.2f} m  RMSE V={m['rmse_V']:5.2f} m/s  retour h={m['recovery_h']:5.1f} s  "
-              f"alpha max={m['alpha_max_deg']:5.1f}°  calcul={m['comp_mean_ms']:5.2f} ms (max {m['comp_max_ms']:.1f})")
+        dh = log["x"][:, 1] - log["x_ref"][1]
+        print(f"{name:10s} |Δh| max = {np.max(np.abs(dh)):6.2f} m   α max = {np.max(log['alpha']) / DEG:5.1f}°"
+              f"   calcul = {1000 * np.mean(log['comp_time']):5.2f} ms/pas   diverge = {log['diverged']}")
 
-    out = Path(args.out)
-    out.mkdir(parents=True, exist_ok=True)
-    path = out / f"{args.scenario}_{args.seed}.png"
-    plot_logs(logs, path)
+    Path("figures").mkdir(exist_ok=True)
+    path = Path("figures") / f"{args.scenario}.png"
+    plot(logs, args.scenario).savefig(path, dpi=120)
     print(f"Figure : {path}")
 
 
