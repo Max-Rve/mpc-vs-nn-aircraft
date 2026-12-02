@@ -8,3 +8,8 @@ data/*.csv
 *.pt
 .vscode/settings.json
 .DS_Store
+
+# Résultats régénérables
+report/rl_monitor.monitor.csv
+report/*.log
+models/*.zip

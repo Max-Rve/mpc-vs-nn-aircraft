@@ -1,5 +1,8 @@
 numpy
 scipy
 matplotlib
-casadi
+osqp>=1.0
 torch
+gymnasium
+stable-baselines3
+pytest
