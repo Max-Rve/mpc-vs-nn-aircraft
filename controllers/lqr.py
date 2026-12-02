@@ -1,7 +1,7 @@
 """LQR discret (cours AU511 n°6) avec observateur de perturbation : référence simple sans contraintes.
 
-u_bar = u_s - K (x_bar - x_s),  K et P issus de l'équation de Riccati discrète avec les mêmes poids
-que le MPC (sans le terme de variation de commande). Le MPC réutilise P comme coût terminal.
+u_bar = u_s - K (x_bar - x_s),  K et P issus de l'équation de Riccati discrète
+(poids dans controllers/common.py). Un futur MPC pourra réutiliser P comme coût terminal.
 """
 
 import numpy as np

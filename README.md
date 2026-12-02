@@ -21,7 +21,7 @@ sim/scenarios.py    scénarios : calm, gust, strong_gust, turbulence, mass_misma
 sim/run.py          boucle fermée : correcteur -> saturation -> avion
 sim/main.py         lance les correcteurs sur un scénario et trace la figure
 models/             modèle de prédiction linéarisé au trim, observateur de perturbation (Kalman)
-controllers/        boucle ouverte, LQR, MPC
+controllers/        boucle ouverte, LQR (le MPC sera ajouté ici)
 tests/              tests pytest
 ```
 
@@ -42,8 +42,8 @@ pip install -r requirements.txt
 ## Utilisation (depuis la racine du dépôt)
 ```bash
 python -m pytest                                 # tests (environ 50 s)
-python -m sim.main                               # boucle ouverte, LQR et MPC sur la rafale -> figures/gust.png
-python -m sim.main --scenario strong_gust --controller mpc
+python -m sim.main                               # boucle ouverte et LQR sur la rafale -> figures/gust.png
+python -m sim.main --scenario strong_gust --controller lqr
 ```
 
 ## Choix techniques
@@ -52,9 +52,8 @@ python -m sim.main --scenario strong_gust --controller mpc
 - **Modèle de prédiction** : linéarisation au trim, sans la position x ni le carburant (8 états).
   Une perturbation équivalente d = [u_g, w_g] est estimée par un Kalman augmenté, puis une cible
   stationnaire (x_s, u_s) assure le suivi sans erreur statique.
-- **MPC** : horizon 40 pas (2 s), coût terminal = solution de Riccati du LQR, contraintes dures sur
-  les commandes et leurs variations, contraintes souples sur l'incidence (−5° à 10°) et la vitesse.
-  Sans contrainte, il redonne exactement le LQR (test). QP résolu par OSQP, environ 1 à 2 ms par pas.
+- **LQR** : gain K issu de l'équation de Riccati discrète, u = u_s − K (x − x_s), sans contraintes
+  (les commandes sont simplement saturées). C'est la référence en attendant le MPC.
 
 ## Licence du simulateur
 `sim/gtm/` est dérivé de NASA GTM_DesignSim (LAR-17625-1), publié sous la NASA Open Source Agreement 1.3

@@ -18,7 +18,7 @@ U_MIN = np.array([GTM.elevator_min, GTM.throttle_min])
 U_MAX = np.array([GTM.elevator_max, GTM.throttle_max])
 DU_MAX = np.array([15.0 * DEG, 20.0])   # variation maximale par pas (servo 300 deg/s ; gaz)
 
-# Domaine de vol (contraintes souples du MPC)
+# Domaine de vol (limites d'incidence et de vitesse, pour les contraintes du futur MPC)
 ALPHA_MIN, ALPHA_MAX = -5.0 * DEG, 10.0 * DEG
 V_MIN, V_MAX = 31.0, 68.0               # m/s, vitesse vraie à 800 ft pour 60 et 130 kt équivalents
 
