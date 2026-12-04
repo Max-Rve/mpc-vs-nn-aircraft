@@ -15,3 +15,6 @@ report/*.log
 models/*.zip
 figures/
 .pytest_cache/
+
+# Cours personnel (local uniquement)
+cours/
