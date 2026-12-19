@@ -12,13 +12,14 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from controllers.lqr import LQR
+from controllers.rbfnn import AdaptiveRBFNN
 from controllers.trim_hold import TrimHold
 from sim.config import ALPHA_MAX, ALPHA_MIN
 from sim.gtm import DEG, air_data
 from sim.run import run
 from sim.scenarios import SCENARIOS, make_scenario
 
-CONTROLLERS = {"open_loop": TrimHold, "lqr": LQR}
+CONTROLLERS = {"open_loop": TrimHold, "lqr": LQR, "rbfnn": AdaptiveRBFNN}
 
 
 def plot(logs, title):
