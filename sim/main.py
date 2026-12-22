@@ -1,6 +1,6 @@
 """Lance des correcteurs sur un scénario et trace les réponses.
 
-    python -m sim.main                          # LQR et boucle ouverte sur la rafale
+    python -m sim.main                          # tous les correcteurs sur la rafale
     python -m sim.main --scenario strong_gust
 Figure : figures/<scénario>.png
 """
@@ -12,13 +12,15 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from controllers.lqr import LQR
+from controllers.mpc import MPC
+from controllers.neural import NeuralController
 from controllers.trim_hold import TrimHold
 from sim.config import ALPHA_MAX, ALPHA_MIN
 from sim.gtm import DEG, air_data
 from sim.run import run
 from sim.scenarios import SCENARIOS, make_scenario
 
-CONTROLLERS = {"open_loop": TrimHold, "lqr": LQR}
+CONTROLLERS = {"open_loop": TrimHold, "lqr": LQR, "mpc": MPC, "mlp": NeuralController}
 
 
 def plot(logs, title):
