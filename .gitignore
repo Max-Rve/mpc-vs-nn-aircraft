@@ -24,3 +24,5 @@ slprj/
 *.slxc
 *.asv
 *.autosave
+*.slx.r20*
+*.mdl.r20*

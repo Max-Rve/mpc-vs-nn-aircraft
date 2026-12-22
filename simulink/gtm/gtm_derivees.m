@@ -1,7 +1,7 @@
 function xdot = gtm_derivees(x, u, vent, P, brule)
 %GTM_DERIVEES Dérivée de l'état du GTM : enchaîne les mêmes fonctions que les blocs du
-%   sous-système « Simulateur GTM T-2 » du modèle Simulink. Sert au calcul du trim et à
-%   recalculer la perturbation réelle dans main_gtm_pid_rbfnn.m.
+%   sous-système « Simulateur GTM T-2 » du modèle Simulink. Sert au calcul du trim et aux
+%   scripts d'analyse (par exemple le calcul de la perturbation réelle D).
 if nargin < 5
     brule = true;
 end

@@ -8,11 +8,11 @@ Version Simulink du correcteur `controllers/pid_rbfnn.py`, organisée comme le m
 2. Lancer `main_gtm_pid_rbfnn.m`. En tête du script, on choisit :
    - `scenario` : `'calm'`, `'gust'`, `'strong_gust'`, `'turbulence'` ou `'mass_mismatch'` (les mêmes que `sim/scenarios.py`) ;
    - `correcteur` : `'pid_rbfnn'` (réseaux actifs) ou `'pid'` (PID seul : `bel = 0`) ;
-   - `vent_on` : 1 pour appliquer les perturbations, 0 pour les couper ;
-   - `graine` : tirage de la turbulence.
+   - `vent_on` : 1 pour appliquer le vent, 0 pour le couper (le départ décalé de `calm` et la masse de `mass_mismatch` restent) ;
+   - `graine` : tirage de la turbulence (entier positif ou nul).
 3. Pour le tableau des 5 scénarios (PID seul et PID + RBFNN), lancer `compare_scenarios.m`.
 
-On peut aussi ouvrir `gtm_pid_rbfnn.slx` et appuyer sur Run : le modèle lance lui-même `init_gtm_pid_rbfnn.m` (callback InitFcn). Les Scopes de la zone grise affichent alors h, V, α, θ, les commandes et D̂.
+On peut aussi ouvrir `gtm_pid_rbfnn.slx` et appuyer sur Run : le modèle lance lui-même `init_gtm_pid_rbfnn.m` (callback InitFcn). Les Scopes de la zone grise affichent alors h, V, α, θ, les commandes appliquées (après saturation) et D̂. Si `correcteur` vaut encore `'rbfnn'` ou `'open_loop'` (valeurs du modèle des réseaux seuls), il est remplacé par `'pid_rbfnn'`, avec un avertissement.
 
 ## Organisation du schéma
 
@@ -20,7 +20,7 @@ Une couleur par partie, dans l'ordre de haut en bas : la simulation en haut, le 
 
 | Partie | Couleur | Contenu |
 |---|---|---|
-| 1. Simulation | bleu | « Perturbations (vent) », gain `vent_on`, « Simulateur GTM T-2 » |
+| 1. Simulation | bleu | « Perturbations (vent) », gain `vent_on`, « Simulateur GTM T-2 », « Arrêt si divergence » |
 | 2. Correcteur PID | orange | mesures et erreurs, boucle externe (blocs Gain Kp, Kd, Ki), inversion du modèle, boucle interne d'assiette, mixer |
 | 3. Réseaux de neurones RBF | vert | « RBFNN altitude » et « RBFNN vitesse » |
 | Consigne, enregistrement | gris | palier du trim, To Workspace, Scopes |
@@ -52,6 +52,10 @@ Le vent vaut [w_x ; w_d ; u_g ; w_g]. Il est tenu constant sur chaque période d
 
 Le scénario `mass_mismatch` rend l'avion simulé (`AVION`) 10 % plus lourd que le modèle du correcteur (`MODELE`).
 
+### Arrêt en cas de divergence
+
+Comme `sim/run.py`, la simulation s'arrête si l'écart d'altitude dépasse 100 m, si l'incidence sort de ]−15°, 20°[ ou si l'état n'est plus fini. Le contrôle se fait à 20 Hz, avec le vent du pas qui vient de s'écouler, comme en Python : l'arrêt tombe au même pas. `main_gtm_pid_rbfnn.m` et `compare_scenarios.m` signalent alors « DIVERGENCE » et l'instant de l'arrêt.
+
 ## Fichiers
 
 | Fichier | Rôle |
@@ -77,6 +81,7 @@ Les écarts ci-dessous sont mesurés entre Simulink et Python, sur les 800 pas d
 | Trim (Newton contre `scipy.optimize.root`) | 7·10⁻¹³ |
 | `calm`, `gust`, `strong_gust`, `mass_mismatch`, avec `pid` et `pid_rbfnn` : état, commandes, D̂ | 2·10⁻¹² |
 | `turbulence` avec le vent du Python injecté dans le modèle | 7·10⁻¹³ |
+| Arrêt si divergence, seuils abaissés pour le test (α > 7° dans `gust`) | même pas d'arrêt que le Python |
 
 Turbulence générée par Simulink, mesurée sur 20 000 s :
 - écarts types : 1,649 m/s pour u_g et 1,534 m/s pour w_g (cibles 1,658 et 1,543) ;
@@ -92,8 +97,19 @@ Turbulence générée par Simulink, mesurée sur 20 000 s :
 | turbulence (tirage Simulink, graine 0) | 1,91 m | 1,59 m | 8,6° |
 | mass_mismatch | 1,64 m | 1,57 m | 9,4° |
 
+α max est le pire des deux instants de chaque période de 50 ms : le début et la fin, car l'incidence saute quand le vent change. Les journaux du Python associent x(k+1) au vent du pas k : ils ne voient que la fin de période, soit jusqu'à 1,1° de moins dans la rafale forte (8,8° au lieu de 9,9°). Pour juger de la limite de 10°, prendre la valeur du tableau.
+
+Les commandes du PID restent toujours dans les butées : 0 % de pas saturés, dans les 5 scénarios.
+
 ## À savoir
 
-- **D̂ n'estime pas vraiment D.** La figure 3 de `main_gtm_pid_rbfnn.m` compare D̂ à la perturbation réelle D, recalculée après simulation (vent et erreur de masse). Avec la loi (11) appliquée à la lettre, dW/dt = αφ ė_v, les poids suivent les variations de e_v. Le réseau agit donc surtout comme un amortissement supplémentaire, pas comme un estimateur de D. Dans la rafale forte, D̂_h culmine à environ 40 N alors que D_h monte à 500 N. Le gain du réseau reste modeste (−10 % d'écart d'altitude dans la rafale).
+- **D̂ n'estime pas D.** La figure 3 de `main_gtm_pid_rbfnn.m` compare D̂ à la perturbation réelle D, recalculée après simulation (vent et erreur de masse). Avec la loi (11) appliquée à la lettre, dW/dt = αφ ė_v, les poids suivent les variations de e_v : D̂_h suit la vitesse verticale ḣ (corrélation de 0,92 à 0,99 selon le scénario). Le réseau agit donc comme un amortissement supplémentaire, pas comme un estimateur de D :
+  - en air calme et sans erreur de modèle, D = 0 exactement, mais D̂_h monte jusqu'à 60 N ;
+  - dans la rafale forte, D̂_h culmine à 41 N alors que D_h monte à 500 N.
+
+  Le gain du réseau reste modeste (−10 % d'écart d'altitude dans la rafale).
+- **Incidence vue par le correcteur.** Le correcteur ne connaît pas le vent : sur la figure 1, l'incidence qu'il calcule (sans le vent) et sa consigne α_d s'écartent de l'incidence vraie pendant les rafales (dans `gust`, environ 12° contre 8,5°).
 - **Turbulence.** Le tirage Simulink (`randn` et blocs de bruit blanc) n'est pas celui de numpy : pour une même graine, la turbulence diffère de celle du Python. Les statistiques sont les mêmes.
-- **Caches.** Simulink crée `slprj/` et `*.slxc` en compilant les blocs MATLAB Function (ignorés par git). La première simulation prend quelques secondes, les suivantes environ 0,5 s.
+- **Trim.** `gtm/gtm_trim.m` s'arrête sur une erreur si Newton ne converge pas ou si le trim sort des butées, comme `solve_trim`. Sans pas amorti, il peut échouer là où `scipy` converge (par exemple à 170 kt) : seul le palier à 75 kt est utilisé ici.
+- **Caches.** Simulink crée `slprj/` et `*.slxc` en compilant les blocs MATLAB Function (ignorés par git). La première simulation d'une session MATLAB prend de 5 à 30 s, les suivantes environ 0,5 s.
+- **Version de MATLAB.** Le `.slx` est enregistré avec R2025b. Pour une version plus ancienne, relancer `construction/build_gtm_pid_rbfnn.m` dans cette version, ou exporter depuis R2025b avec `Simulink.exportToVersion`.

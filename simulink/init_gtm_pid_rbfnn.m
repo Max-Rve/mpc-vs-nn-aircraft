@@ -4,10 +4,12 @@
 % Lit dans l'espace de travail, s'ils existent :
 %   scenario    'calm', 'gust', 'strong_gust', 'turbulence', 'mass_mismatch' (sim/scenarios.py)
 %   correcteur  'pid_rbfnn' (réseaux actifs, bel = 1) ou 'pid' (bel = 0 : PID seul)
-%   vent_on     1 : perturbations appliquées, 0 : coupées (comme le Gain wind_on du prof)
-%   graine      tirage de la turbulence
+%   vent_on     1 : vent appliqué, 0 : vent coupé (comme le Gain wind_on du prof). Le départ
+%               décalé de calm et la masse de mass_mismatch restent.
+%   graine      tirage de la turbulence (entier positif ou nul)
 % Toutes les valeurs viennent du projet Python (sim/config.py, sim/scenarios.py,
-% controllers/pid_rbfnn.py) : les deux simulations donnent les mêmes trajectoires.
+% controllers/pid_rbfnn.py) : les deux simulations donnent les mêmes trajectoires, sauf en turbulence,
+% où le bruit blanc est tiré par Simulink et non par numpy (même spectre, autre tirage).
 
 dossier_init = fileparts(mfilename('fullpath'));
 addpath(dossier_init, fullfile(dossier_init, 'gtm'));
@@ -16,6 +18,18 @@ if ~exist('scenario', 'var'),   scenario = 'gust';        end
 if ~exist('correcteur', 'var'), correcteur = 'pid_rbfnn'; end
 if ~exist('vent_on', 'var'),    vent_on = 1;              end
 if ~exist('graine', 'var'),     graine = 0;               end
+% Une valeur restée de l'autre modèle (réseaux seuls) est remplacée, avec un avertissement
+if any(strcmp(correcteur, {'rbfnn', 'open_loop'}))
+    warning('init_gtm_pid_rbfnn:correcteur', ['correcteur = ''%s'' vient de l''autre modèle ' ...
+            '(réseaux seuls) : remplacé par ''pid_rbfnn'''], correcteur);
+    correcteur = 'pid_rbfnn';
+end
+if ~any(strcmp(correcteur, {'pid', 'pid_rbfnn'}))
+    error('init_gtm_pid_rbfnn:correcteur', 'Correcteur inconnu : %s (choisir pid ou pid_rbfnn)', string(correcteur));
+end
+if ~(isnumeric(graine) && isscalar(graine) && graine >= 0 && graine == fix(graine))
+    error('init_gtm_pid_rbfnn:graine', 'graine doit être un entier positif ou nul');
+end
 DEG = pi/180;
 
 %% ---------------- Simulation (sim/config.py) ----------------
@@ -33,6 +47,9 @@ X0 = TRIM.state;        % état initial
 % Limites de l'intégrateur d'état : butées de la profondeur, carburant disponible
 LIM.x_min = [-inf(6, 1); AVION.elevator_min; -inf(3, 1)];
 LIM.x_max = [inf(6, 1); AVION.elevator_max; inf(2, 1); AVION.fuel_capacity];
+% Arrêt si l'avion diverge, mêmes seuils que sim/run.py (H_ERROR_MAX, ALPHA_ABORT de sim/config.py)
+ARRET.h_max = 100;                  % m, écart d'altitude au palier
+ARRET.alpha = [-15; 20]*pi/180;     % rad, plage d'incidence
 
 %% ---------------- Perturbations (sim/scenarios.py) ----------------
 VENT.moyen = [0; 0];            % vent moyen [w_x; w_d] (m/s), nul dans les scénarios
@@ -62,6 +79,9 @@ end
 %   H_u(s) = 1/(1 + T_u s),  H_w(s) = (1 + sqrt(3) T_w s)/(1 + T_w s)^2
 % Filtres excités par un bruit blanc d'intensité 1 et réglés pour que l'écart type de la sortie
 % soit sigma ; état initial tiré dans le régime stationnaire (le Python fait un préchauffage).
+if VENT.turbulence && TRIM.altitude > 1000*MODELE.FT
+    error('init_gtm_pid_rbfnn:dryden', 'Le modèle de Dryden basse altitude ne vaut qu''en dessous de 1000 ft');
+end
 h_ft = max(TRIM.altitude/MODELE.FT, 10);
 W20 = 30*MODELE.KNOT;                             % vent à 20 ft, turbulence modérée
 sigma_w = 0.1*W20;
@@ -75,9 +95,11 @@ Pu = lyap_c(DRYDEN.Au, DRYDEN.Bu);
 Pw = lyap_c(DRYDEN.Aw, DRYDEN.Bw);
 DRYDEN.Cu = sigma_u/sqrt(DRYDEN.Cu*Pu*DRYDEN.Cu')*DRYDEN.Cu;
 DRYDEN.Cw = sigma_w/sqrt(DRYDEN.Cw*Pw*DRYDEN.Cw')*DRYDEN.Cw;
+etat_rng = rng;          % état du générateur de l'utilisateur, rendu après le tirage
 rng(graine);
 DRYDEN.xu0 = sqrt(Pu)*randn;
 DRYDEN.xw0 = chol(Pw, 'lower')*randn(2, 1);
+rng(etat_rng);
 DRYDEN.graine_u = 2*graine + 1;
 DRYDEN.graine_w = 2*graine + 2;
 DRYDEN.sigma = [sigma_u; sigma_w];
@@ -94,9 +116,6 @@ PID.throttle_grid = linspace(MODELE.throttle_min, MODELE.throttle_max, 101)';
 
 %% ---------------- Réseaux RBF (un par axe, sujet éq. 9 à 11) ----------------
 NN.bel = double(strcmp(correcteur, 'pid_rbfnn'));     % interrupteur d'apprentissage
-if ~any(strcmp(correcteur, {'pid', 'pid_rbfnn'}))
-    error('Correcteur inconnu : %s (choisir pid ou pid_rbfnn)', correcteur);
-end
 % Grille 7 x 10 = 70 gaussiennes, centres normalisés dans [-1, 1]
 mu1 = repelem(linspace(-1, 1, 7), 10)';
 mu2 = repmat(linspace(-1, 1, 10), 1, 7)';
@@ -108,7 +127,7 @@ NN_h = struct('r_p', 5, 'r_v', 3, 'alpha', 1.0, 'sigma', 1, 'mu1', mu1, 'mu2', m
 % Vitesse : e_p = s = intégrale de (V - V_ref) [m], e_v = V - V_ref [m/s]
 NN_V = struct('r_p', 5, 'r_v', 2, 'alpha', 0.1, 'sigma', 1, 'mu1', mu1, 'mu2', mu2, 'n', 70, ...
               'ev0', V0 - V_ref);
-clear dossier_init h_ft W20 sigma_u sigma_w T_u T_w Pu Pw lyap_c mu1 mu2 V0
+clear dossier_init etat_rng h_ft W20 sigma_u sigma_w T_u T_w Pu Pw lyap_c mu1 mu2 V0
 
 fprintf('init_gtm_pid_rbfnn : scénario %s, correcteur %s (bel = %d), vent_on = %d\n', ...
         scenario, correcteur, NN.bel, vent_on);

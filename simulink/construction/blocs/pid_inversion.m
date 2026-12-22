@@ -5,8 +5,8 @@ function [alpha_d, theta_d, gaz] = Inversion_du_modele(a_h, a_t, D_h, D_V, x, MO
 %   F_t = m (a_t + g sin(gamma)) - D_V                       force voulue le long de la vitesse
 %   F_n = (m (a_h + g) - D_h - F_t sin(gamma)) / cos(gamma)  force voulue normale à la vitesse
 % puis F_n -> incidence alpha_d (portance des tables NASA), theta_d = alpha_d + gamma, et
-% F_t -> gaz (modèle des moteurs en régime établi). D_h et D_V : perturbations estimées par les
-% RBFNN, retranchées comme dans le sujet.
+% F_t -> gaz (modèle des moteurs en régime établi). D_h et D_V : sorties D̂ des RBFNN, retranchées
+% comme dans le sujet. D̂ est une compensation apprise, pas une mesure de D (D̂_h suit surtout h').
 h = x(2);  q = x(5);  theta = x(6);  delta_e = x(7);  eta = x(8:9);
 [V, alpha] = gtm_air_data(x, zeros(4, 1), MODELE);      % sans connaître le vent
 gamma = theta - alpha;

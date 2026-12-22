@@ -9,20 +9,29 @@ load_system(fullfile(ici, [mdl '.slx']));
 scenarios = {'calm', 'gust', 'strong_gust', 'turbulence', 'mass_mismatch'};
 correcteurs = {'pid', 'pid_rbfnn'};
 vent_on = 1;  graine = 0;
-fprintf('\n%-15s %-10s %12s %12s %12s %10s\n', 'scénario', 'correcteur', 'max|dh| [m]', 'max|dV| [m/s]', 'alpha max', 'h final');
+% dV : vitesse air vraie (avec le vent) ; alpha max : pire des deux instants de chaque période
+% (début et fin, le vent étant tenu 50 ms) ; saturé : part des pas où la commande est saturée
+fprintf('\n%-15s %-10s %12s %14s %12s %10s %8s\n', 'scénario', 'correcteur', 'max|dh| [m]', ...
+        'max|dV air|', 'alpha max', 'h final', 'saturé');
 figure('Position', [100 100 900 900])
 for i = 1:numel(scenarios)
     subplot(numel(scenarios), 1, i); hold on; grid on
     for j = 1:numel(correcteurs)
         scenario = scenarios{i};  correcteur = correcteurs{j};
         out = sim(mdl);
-        N = numel(out.t);  V = zeros(N, 1);  alpha = zeros(N, 1);
+        N = numel(out.t);  V = zeros(N, 1);  alpha = zeros(N, 2);
         for k = 1:N
-            [V(k), alpha(k)] = gtm_air_data(out.X(k, :)', out.Vent(k, :)', AVION);
+            [V(k), alpha(k, 1)] = gtm_air_data(out.X(k, :)', out.Vent(k, :)', AVION);
+            [~, alpha(k, 2)] = gtm_air_data(out.X(min(k + 1, N), :)', out.Vent(k, :)', AVION);
         end
         e_h = out.X(:, 2) - X_ref(2);
-        fprintf('%-15s %-10s %12.3f %12.3f %10.2f deg %8.4f m\n', scenario, correcteur, max(abs(e_h)), ...
-                max(abs(V - TRIM.airspeed)), max(alpha)*180/pi, e_h(end));
+        u_min = [AVION.elevator_min, AVION.throttle_min];   % AVION : créé par l'init, au lancement
+        u_max = [AVION.elevator_max, AVION.throttle_max];
+        saturee = any(out.U < u_min | out.U > u_max, 2);
+        fprintf('%-15s %-10s %12.3f %14.3f %8.2f deg %8.4f m %6.1f %%', scenario, correcteur, max(abs(e_h)), ...
+                max(abs(V - TRIM.airspeed)), max(alpha(:))*180/pi, e_h(end), 100*mean(saturee));
+        if out.t(end) < tsim - DT/2, fprintf('   DIVERGENCE à t = %.2f s', out.t(end)); end
+        fprintf('\n');
         plot(out.t, e_h, 'LineWidth', 1.5);
     end
     ylabel('h - h_{ref} [m]');  title(strrep(scenario, '_', '\_'));

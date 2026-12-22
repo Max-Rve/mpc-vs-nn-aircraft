@@ -1,8 +1,10 @@
 """PID non linéaire + RBFNN adaptatif : sujet IN511 de J. Alvarez (quadrirotor), adapté au GTM longitudinal.
 
 Même architecture que le sujet : une boucle externe (lente) calcule les forces voulues, une boucle
-interne (rapide) suit l'assiette qui donne ces forces, et un réseau RBF par axe estime en ligne la
-perturbation D (vent, erreur de masse...) qui est retranchée de la commande.
+interne (rapide) suit l'assiette qui donne ces forces, et un réseau RBF par axe apprend en ligne un
+terme D_hat retranché de la commande, à la place de la perturbation D (vent, erreur de masse...).
+D_hat est une compensation apprise, pas une mesure de D : avec la loi (11), il suit surtout la
+vitesse verticale, et il n'est pas nul en air calme.
 
     Sujet (quadrirotor)                      GTM longitudinal (ce fichier)
     -----------------------------------      ------------------------------------------------------

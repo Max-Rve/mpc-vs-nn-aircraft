@@ -48,7 +48,7 @@ note(mdl, ['Utilisation : lancer main_gtm_pid_rbfnn.m (choix du scénario et du 
 zone(mdl, 'PARTIE 1 : SIMULATION (avion GTM T-2 de la NASA + vent)', [220 90 1790 360], SIM.zone);
 construire_perturbations([mdl '/Perturbations (vent)'], [300 180 460 270], SIM, B('vent_rafale.m'));
 bloc([mdl '/vent_on'], 'simulink/Math Operations/Gain', [540 210 590 240], SIM.bloc, 'Gain', 'vent_on');
-note(mdl, ['vent_on = 1 : perturbations' newline 'vent_on = 0 : sans perturbation'], [520 255 720 290], 10, 'normal');
+note(mdl, ['vent_on = 1 : vent appliqué' newline 'vent_on = 0 : sans vent'], [520 255 720 290], 10, 'normal');
 construire_simulateur([mdl '/Simulateur GTM T-2'], [1400 160 1600 290], SIM, B);
 bloc([mdl '/Goto x'], 'simulink/Signal Routing/Goto', [1680 215 1720 235], '', 'GotoTag', 'x');
 bloc([mdl '/Goto vent'], 'simulink/Signal Routing/Goto', [700 160 750 180], '', 'GotoTag', 'vent');
@@ -56,6 +56,23 @@ ligne(mdl, 'Perturbations (vent)/1', 'vent_on/1');
 ligne(mdl, 'vent_on/1', 'Simulateur GTM T-2/2', 'vent');
 ligne(mdl, 'vent_on/1', 'Goto vent/1');
 bloc([mdl '/From u'], 'simulink/Signal Routing/From', [1300 185 1340 205], '', 'GotoTag', 'u');
+% Arrêt si l'avion diverge (mêmes seuils que sim/run.py)
+bloc([mdl '/From arrêt x'], 'simulink/Signal Routing/From', [940 279 980 299], '', 'GotoTag', 'x', 'ShowName', 'off');
+bloc([mdl '/Contrôle à 20 Hz'], 'simulink/Discrete/Zero-Order Hold', [1020 276 1050 302], SIM.bloc, ...
+     'SampleTime', 'DT', 'NamePlacement', 'alternate');
+bloc([mdl '/From arrêt vent'], 'simulink/Signal Routing/From', [940 304 980 324], '', 'GotoTag', 'vent', 'ShowName', 'off');
+bloc([mdl '/Vent du pas précédent'], 'simulink/Discrete/Unit Delay', [1020 301 1050 327], SIM.bloc, ...
+     'SampleTime', 'DT', 'InitialCondition', 'zeros(4, 1)');
+fonction([mdl '/Arrêt si divergence'], B('sim_divergence.m'), [1100 277 1230 327], SIM.bloc, ...
+         {'X_ref', 'ARRET', 'AVION'});
+bloc([mdl '/Stop Simulation'], 'simulink/Sinks/Stop Simulation', [1280 287 1310 317], SIM.bloc);
+ligne(mdl, 'From arrêt x/1', 'Contrôle à 20 Hz/1');
+ligne(mdl, 'Contrôle à 20 Hz/1', 'Arrêt si divergence/1');
+ligne(mdl, 'From arrêt vent/1', 'Vent du pas précédent/1');
+ligne(mdl, 'Vent du pas précédent/1', 'Arrêt si divergence/2');
+ligne(mdl, 'Arrêt si divergence/1', 'Stop Simulation/1');
+note(mdl, ['Arrêt si divergence, comme sim/run.py : |h - h_ref| > 100 m,' newline ...
+           'α hors de ]-15, 20[ deg ou état non fini (contrôle à 20 Hz).'], [590 287 930 327], 10, 'normal');
 ligne(mdl, 'From u/1', 'Simulateur GTM T-2/1', 'u = [δe ; gaz]');
 ligne(mdl, 'Simulateur GTM T-2/1', 'Goto x/1', 'x');
 note(mdl, ['Vent = [w_x ; w_d ; u_g ; w_g] : vent moyen + rafale « 1 - cos »' newline ...
@@ -155,7 +172,7 @@ ligne(mdl, 'Inversion du modèle/2', 'Mux consignes/2');
 ligne(mdl, 'Mux consignes/1', 'Goto consignes/1');
 
 % ---- PARTIE 3 : réseaux de neurones ----
-zone(mdl, 'PARTIE 3 : RÉSEAUX DE NEURONES RBF (estiment la perturbation D)', [450 820 1400 1080], NN.zone);
+zone(mdl, 'PARTIE 3 : RÉSEAUX DE NEURONES RBF (compensation adaptative D̂, éq. 9 à 11 du sujet)', [450 820 1400 1080], NN.zone);
 construire_rbfnn([mdl '/RBFNN altitude'], [700 870 840 940], 'NN_h', NN, B('nn_phi.m'));
 construire_rbfnn([mdl '/RBFNN vitesse'], [700 980 840 1050], 'NN_V', NN, B('nn_phi.m'));
 ligne(mdl, 'Mesures et erreurs/1', 'RBFNN altitude/1');
@@ -172,7 +189,9 @@ ligne(mdl, 'Mux D_hat/1', 'Goto D_hat/1');
 note(mdl, ['Un réseau par axe (comme NNx, NNy, NNz du sujet) :' newline ...
            'altitude : entrées (e_h, h''), vitesse : entrées (s, e_V).' newline ...
            'Sortie D̂ = Wᵀφ, retranchée dans les forces voulues.' newline ...
-           'bel = 0 : apprentissage coupé, D̂ = 0, PID seul.'], [1040 910 1390 990], 10, 'normal');
+           'D̂ est une compensation apprise, pas une mesure de D :' newline ...
+           'en air calme (D = 0), D̂_h monte jusqu''à 60 N.' newline ...
+           'bel = 0 : apprentissage coupé, D̂ = 0, PID seul.'], [1040 895 1395 1005], 10, 'normal');
 
 % ---- Enregistrement et affichage ----
 zone(mdl, 'ENREGISTREMENT ET AFFICHAGE', [1830 90 2200 1080], GRIS.zone);
@@ -216,9 +235,10 @@ bloc([mdl '/From aff D_hat'], 'simulink/Signal Routing/From', [1850 820 1920 840
 bloc([mdl '/RBFNN (D̂_h, D̂_V)'], 'simulink/Sinks/Scope', [2110 815 2150 845], '', 'NumInputPorts', '1');
 ligne(mdl, 'From aff D_hat/1', 'RBFNN (D̂_h, D̂_V)/1');
 configurer_scope([mdl '/Vol (h, V, α, θ)'], {'h [m]', 'V [m/s]', 'α [deg]', 'θ [deg]'});
-configurer_scope([mdl '/Commandes (δe, gaz)'], {'δe [deg]', 'gaz [%]'});
+configurer_scope([mdl '/Commandes (δe, gaz)'], {'δe appliquée [deg]', 'gaz appliqués [%]'});
 configurer_scope([mdl '/RBFNN (D̂_h, D̂_V)'], {'D̂ [N]'});
 
+verifier_branchements(mdl);
 set_param(mdl, 'ZoomFactor', 'FitSystem');
 save_system(mdl, fichier);
 fprintf('Modèle enregistré : %s\n', fichier);
@@ -366,12 +386,30 @@ note(chemin, ['État x = [x ; h ; u ; w ; q ; θ ; δe ; η1 ; η2 ; carburant]'
               'q, θ : tangage (rad/s, rad) ; δe : profondeur (servo) ;' newline ...
               'η : retard des moteurs ; carburant brûlé (kg).' newline ...
               'Code : dossier gtm/ (port de sim/gtm du Python).'], [100 490 620 580], 11, 'normal');
-note(chemin, ['L''intégrateur borne δe à [-30, 20] deg' newline '(butées) et le carburant au plein.'], ...
-     [700 490 1000 530], 10, 'normal');
+note(chemin, ['L''intégrateur borne δe aux butées [-30, 20] deg' newline 'et le carburant brûlé à la capacité des réservoirs.'], ...
+     [700 490 1040 530], 10, 'normal');
 end
 
 
 %% ===================== Outils =====================
+function verifier_branchements(mdl)
+% Erreur si une entrée de bloc n'est reliée à rien (à tous les niveaux du modèle)
+blocs = find_system(mdl, 'LookUnderMasks', 'all', 'FollowLinks', 'on', 'Type', 'Block');
+libres = {};
+for i = 1:numel(blocs)
+    lh = get_param(blocs{i}, 'LineHandles');
+    for j = 1:numel(lh.Inport)
+        if lh.Inport(j) < 0 || get_param(lh.Inport(j), 'SrcBlockHandle') < 0
+            libres{end + 1} = sprintf('  %s, entrée %d', strrep(blocs{i}, newline, ' '), j); %#ok<AGROW>
+        end
+    end
+end
+if ~isempty(libres)
+    error('build:branchements', 'Entrées non branchées :\n%s', strjoin(libres, newline));
+end
+end
+
+
 function h = bloc(chemin, lib, pos, couleur, varargin)
 h = add_block(lib, chemin, 'Position', pos, varargin{:});
 if ~isempty(couleur)
