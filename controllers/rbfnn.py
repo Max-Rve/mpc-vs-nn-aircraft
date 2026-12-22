@@ -6,7 +6,8 @@ donnée directement par un réseau RBF qui part de poids nuls et apprend en lign
     u = u_trim + W^T phi(z),   W(0) = 0
 Au départ, l'avion vole donc avec les commandes du trim (il est stable en boucle ouverte) ; le
 réseau apprend ensuite la commande qui ramène l'altitude et la vitesse à leurs consignes. Le
-correcteur ne connaît que les commandes du trim et le signe de l'effet de chaque commande.
+correcteur n'utilise pas de modèle de l'avion : il connaît les commandes du trim, le signe de l'effet
+de chaque commande et des gains réglés en simulation.
 
 Réseau (sujet, éq. (9) et (10)) : grille de 7 x 10 gaussiennes sur deux erreurs z = (z1, z2),
 divisées par la plage de leurs centres, car elles n'ont pas la même unité :

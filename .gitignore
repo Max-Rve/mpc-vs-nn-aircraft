@@ -18,3 +18,11 @@ figures/
 
 # Cours personnel (local uniquement)
 cours/
+
+# Simulink : caches de compilation et sauvegardes automatiques
+slprj/
+*.slxc
+*.asv
+*.autosave
+*.slx.r20*
+*.mdl.r20*
