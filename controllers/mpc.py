@@ -1,16 +1,15 @@
-"""MPC linéaire « offset-free » (problème quadratique condensé, résolu par OSQP).
+""""""MPC linéaire : choisit à chaque pas les meilleures commandes sur 2s, sans écart final.
 
 En écart à la cible stationnaire (xi = x_bar - x_s, v = u_bar - u_s), le modèle est
-xi[i+1] = Ad xi[i] + Bd v[i]. À chaque pas on résout
+xi[i+1] = Adxi[i] + Bd v[i]. À chaque pas on résout : min  somme_{i<N} xi'Q xi + v'R v + dv'S dv  +  [xi_N; v_{N-1}]' P [xi_N; v_{N-1}]  + pénalité(s)
+    avec contraintes:
+    U_MIN <= u <= U_MAX,   |dv| <= DU_MAX                         (contraintes dures)
+    ALPHA_MIN - s_a <= alpha <= ALPHA_MAX + s_a,  s_a >= 0         (contraintes souples)
+    V_MIN - s_V     <= V     <= V_MAX + s_V,      s_V >= 0
 
-    min  somme_{i<N} xi'Q xi + v'R v + dv'S dv  +  [xi_N; v_{N-1}]' P [xi_N; v_{N-1}]  + pénalité(s)
-    s.c. U_MIN <= u <= U_MAX,   |dv| <= DU_MAX                         (contraintes dures)
-         ALPHA_MIN - s_a <= alpha <= ALPHA_MAX + s_a,  s_a >= 0         (contraintes souples)
-         V_MIN - s_V     <= V     <= V_MAX + s_V,      s_V >= 0
-
-Variables : z = [v_0 ... v_{N-1}, s_a, s_V]. P vient de l'équation de Riccati du problème augmenté
+Variables : z = [v_0 ... v_{N-1}, s_a, s_V]. P vient de l'équation de Riccati (equation particulière)) du problème augmenté
 [xi, v précédent] : sans contrainte active, le MPC est exactement le LQR avec pénalité de variation.
-Les matrices du QP sont constantes ; seuls le terme linéaire et les bornes changent à chaque pas.
+Les matrices du QP sont constantes, seul le terme linéaire et les bornes changent à chaque pas.
 """
 
 import numpy as np
