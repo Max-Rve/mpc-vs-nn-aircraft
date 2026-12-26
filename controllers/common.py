@@ -11,6 +11,10 @@ import numpy as np
 from models.estimator import DisturbanceObserver
 from models.prediction import N_D, N_U, N_X, prediction_model
 
+# Erreur d'altitude maximale vue par les correcteurs : une grande erreur devient une montée ou une
+# descente progressive (sinon l'avion monte trop fort, perd sa vitesse et sort du modèle linéaire)
+H_ERROR_LIMIT = 15.0         # m
+
 # Poids du critère quadratique (communs au LQR et au MPC) : 1 / (écart toléré)^2
 W_H = 1.0 / 2.0**2           # altitude, 2 m
 W_V = 1.0 / 0.5**2           # vitesse air, 0.5 m/s
@@ -67,11 +71,15 @@ class ModelBasedController:
         if self.observer.initialized:
             self.observer.predict(self.u_applied_bar)
         self.d = self.observer.update(x_bar)
-        r = self.model.output_deviation(x_ref)
+        r = self.reference(x_bar, self.model.output_deviation(x_ref))
 
         u = self.model.u_trim + self.control(x_bar, r, self.d)
         self.u_applied_bar = u - self.model.u_trim       # remplacé par notify_applied si appelé
         return u
+
+    def reference(self, x_bar, r):
+        """Consigne [h, V] limitée autour de l'altitude actuelle (commune au LQR, au MPC et au MLP)."""
+        return np.array([np.clip(r[0], x_bar[0] - H_ERROR_LIMIT, x_bar[0] + H_ERROR_LIMIT), r[1]])
 
     def control(self, x_bar, r, d):
         """Commande en écart au trim (à définir dans les classes filles)."""

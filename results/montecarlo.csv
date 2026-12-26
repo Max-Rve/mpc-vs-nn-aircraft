@@ -1,0 +1,4 @@
+controleur,cas,avions_perdus,cas_avec_depassement,rms_dh_m,max_dh_m,rms_dV_ms,temps_hors_domaine_pct,calcul_moy_ms,calcul_p99_ms
+lqr,30,8,11,3.723,8.586,1.454,2.432,0.159,0.281
+mpc,30,0,12,3.447,8.627,1.013,0.398,1.121,2.416
+mlp,30,0,12,3.442,8.622,1.01,0.489,0.195,0.331
